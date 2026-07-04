@@ -1,0 +1,134 @@
+// HireFlow - Recruitment SaaS Platform Schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ============ USERS ============
+
+model Company {
+  id                   String             @id @default(cuid())
+  name                 String
+  email                String             @unique
+  password             String
+  logo                 String?
+  website              String?
+  industry             String?
+  size                 String?
+  isPro                Boolean            @default(false)
+  stripeCustomerId     String?
+  stripeSubscriptionId String?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  jobs              Job[]
+  interviewSlots    InterviewSlot[]
+  applications      Application[]       @relation("CompanyApplications")
+}
+
+model Candidate {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  password     String
+  bio          String?
+  skills       String   @default("[]") // JSON array
+  experience   String   @default("[]") // JSON array
+  education    String   @default("[]") // JSON array
+  resumeUrl    String?
+  resumeText   String?
+  parsedResume String?  // JSON string from AI
+  portfolioUrl String?
+  location     String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  applications   Application[]
+  interviewSlots InterviewSlot[]
+}
+
+// ============ JOBS ============
+
+model Job {
+  id          String   @id @default(cuid())
+  companyId   String
+  title       String
+  description String
+  location    String?
+  isRemote    Boolean  @default(false)
+  salaryMin   Int?
+  salaryMax   Int?
+  skills      String   @default("[]") // JSON array of strings
+  type        String   @default("Full-time") // Full-time, Part-time, Contract, Internship
+  deadline    DateTime?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  company       Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  applications  Application[]
+  interviewSlots InterviewSlot[]
+
+  @@index([companyId])
+}
+
+model Application {
+  id                  String   @id @default(cuid())
+  jobId               String
+  candidateId         String
+  // Company denormalized for fast analytics
+  companyId           String
+
+  // AI scoring results
+  aiScore             Int?
+  aiStrengths         String   @default("[]") // JSON array
+  aiGaps              String   @default("[]") // JSON array
+  aiSummary           String?
+  aiInterviewQuestions String  @default("[]") // JSON array of strings
+
+  // Pipeline stage
+  stage               String   @default("applied") // applied, screening, interview, offer, hired, rejected
+
+  appliedAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  job         Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  candidate   Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  company     Company   @relation("CompanyApplications", fields: [companyId], references: [id], onDelete: Cascade)
+
+  interviewSlot InterviewSlot?
+
+  @@unique([jobId, candidateId])
+  @@index([jobId])
+  @@index([candidateId])
+  @@index([companyId])
+  @@index([stage])
+}
+
+model InterviewSlot {
+  id            String    @id @default(cuid())
+  jobId         String
+  candidateId   String
+  companyId     String
+  applicationId String?   @unique
+  proposedTimes String    @default("[]") // JSON array of ISO date strings
+  selectedTime  DateTime?
+  status        String    @default("pending") // pending, scheduled, cancelled, completed
+  meetingLink   String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  job         Job          @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  candidate   Candidate    @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  company     Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  application Application? @relation(fields: [applicationId], references: [id])
+
+  @@index([jobId])
+  @@index([candidateId])
+  @@index([companyId])
+}
